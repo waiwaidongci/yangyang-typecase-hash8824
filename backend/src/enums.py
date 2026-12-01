@@ -17,3 +17,8 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class SessionState(StrEnum):
+    ACTIVE = "active"
+    HALTED = "halted"

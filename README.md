@@ -45,6 +45,19 @@ curl --fail http://127.0.0.1:18250/api/auth/login \
 
 批准后可从 `GET /api/runs/{id}/release/feature-vector` 获取可选列特征投影。下游可按 `mode=all|routine|review` 筛选，并以 `limit` 和 `offset` 分页。每次分页都返回发布批次 SHA-256。
 
+## 判废评估
+
+印前可基于已成功运行的稀疏码评估"同码同判"下的废样判定。会话从运行产物继承印样及其稀疏码；外检先报各组废样数（同一印样可进多组），单件回单逐件到。会话详情始终给出当前证据下最少错判数的上下界区间。
+
+- `POST /api/verdict-sessions` 以 `run_id` 与名额 `quota` 建会话。
+- `POST /api/verdict-sessions/{id}/groups` 外检报数；`PUT /api/verdict-sessions/{id}/groups/{key}` 更正某组废样数。更正与领样同时提交时按入账先后生效。
+- `POST /api/verdict-sessions/{id}/checkouts` 领样一件：在未领且无回单的印样中，挑出即使回单最不利也能把区间缩得最多的一件。已领未回仍占名额；重复提交凭 `Idempotency-Key` 返回同一件。
+- `POST /api/verdict-sessions/{id}/receipts` 登记回单并释放名额；重试不重复入账，同件不同结论返回 409。
+- 证据凑不出同时符合组数和回单的废样标记时自动停派，更正恢复可行后自动复工。
+- `GET /api/verdict-sessions/{id}/checkouts/{no}` 按领样号回读当时的区间与外检依据；`GET /api/verdict-sessions/{id}/ledger` 查看入账台账。
+
+写操作需要 analyst 角色，读操作面向全部登录用户。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -60,7 +73,7 @@ curl --fail http://127.0.0.1:18250/api/auth/login \
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
+- `backend/src/domain/` 定义观测、算法、复核门槛和样本；`domain/verdict.py` 计算同码同判的最少错判数区间并挑选下一件领样。
 - `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
